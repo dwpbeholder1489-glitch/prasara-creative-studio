@@ -4,13 +4,16 @@ import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { ArrowLeft, Check, Download, Expand, PanelLeft, PanelRight, Pause, Play, Redo2, SkipBack, SkipForward, Undo2, Volume2, VolumeX } from "lucide-react";
 import { canEdit, projectStatus, type Asset, type Project, type Workspace } from "../model";
 import { studioClient } from "../supabase";
-import { uploadWorkspaceAsset } from "../asset-upload";
 import { projectFields } from "../_components/dashboard";
-import { activeLayer, clamp, interpolate, makeLayer, minimumClip, ratios, readDocument, splitLayer, timecode, type Document, type Layer, type LayerKind, type Ratio } from "./document";
+import { activeLayer, clamp, makeLayer, minimumClip, ratios, readDocument, sourceTime, splitLayer, timecode, visualAt, type Document, type Layer, type LayerKind, type Ratio } from "./document";
 import { drawFrame, syncMedia } from "./render";
 import { useMedia } from "./use-media";
-import { Properties, Timeline, Tools } from "./panels";
-import { exportImage, exportVideo, videoFormat } from "./export";
+import { Properties, type PropertyTab } from "./panels";
+import { Timeline, type LayerPreview } from "./timeline";
+import { BottomTools, Tools, type Tool } from "./tools";
+import { MediaImport, isVisualMedia } from "./media-import";
+import { ExportMenu } from "./export-menu";
+import { exportImage, exportVideo, videoFormat, type ExportOptions } from "./export";
 
 type LoadedProject = { project: Project; assets: Asset[] };
 type History = { past: Document[]; current: Document; future: Document[] };
@@ -73,11 +76,23 @@ function EditorSurface({ project, assets: initialAssets, workspace, userId, back
   const [saveError, setSaveError] = useState("");
   const [selected, setSelected] = useState<string>();
   const [panel, setPanel] = useState<"tools" | "properties" | null>(null);
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(true);
+  const [tool, setTool] = useState<Tool>("Media");
+  const [assetTool, setAssetTool] = useState<Tool>("Media");
+  const [propertyTab, setPropertyTab] = useState<PropertyTab>("Properti");
+  const [importing, setImporting] = useState(false);
+  const [canvasZoom, setCanvasZoom] = useState(1);
+  const [stageHeight, setStageHeight] = useState(0);
+  const [timelineDraft, setTimelineDraft] = useState<LayerPreview>();
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [preview, setPreview] = useState(false);
   const [exportMenu, setExportMenu] = useState(false);
+  const [exportOptions, setExportOptions] = useState<ExportOptions>(() => ({
+    resolution: 720, fps: 30, format: videoFormat("webm") ? "webm" : "mp4", quality: "high",
+  }));
   const [progress, setProgress] = useState<number>();
   const [outputStatus, setOutputStatus] = useState("");
   const [dragPreview, setDragPreview] = useState<{ id: string; x: number; y: number }>();
@@ -86,13 +101,17 @@ function EditorSurface({ project, assets: initialAssets, workspace, userId, back
   const canvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ layer: Layer; x: number; y: number } | null>(null);
   const clockTime = useRef(0);
-  const { bank, version, unavailable, pending } = useMedia(doc.layers, assets);
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ distance: number; zoom: number } | null>(null);
+  const { bank, version, unavailable, pending, previews } = useMedia(doc.layers, assets);
   const layer = doc.layers.find(item => item.id === selected);
-  const outputType = videoFormat();
+  const inUse = new Set(doc.layers.flatMap(item => item.asset ? [item.asset] : []));
+  const linked = new Set([...doc.assetIds, ...inUse]);
+  const projectAssets = assets.filter(asset => linked.has(asset.id));
   const exporting = progress !== undefined;
   const blockedMedia = unavailable.some(item => !item.hidden);
 
-  useEffect(() => { setDirty(dirty || saving || exporting); }, [dirty, saving, exporting, setDirty]);
+  useEffect(() => { setDirty(dirty || saving || exporting || importing); }, [dirty, saving, exporting, importing, setDirty]);
   useEffect(() => () => { setDirty(false); exportController.current?.abort(); }, [setDirty]);
 
   useEffect(() => {
@@ -145,15 +164,18 @@ function EditorSurface({ project, assets: initialAssets, workspace, userId, back
     const target = canvas.current;
     if (!target) return;
     const moment = Math.min(time, Math.max(0, doc.duration - 0.001));
-    syncMedia(doc, moment, bank.current, playing, muted);
+    const activeDoc = timelineDraft ? {
+      ...doc, layers: doc.layers.map(item => item.id === timelineDraft.id ? { ...item, ...timelineDraft.patch } : item),
+    } : doc;
+    syncMedia(activeDoc, moment, bank.current, playing, muted);
     for (const element of bank.current.values()) if (element instanceof HTMLMediaElement) element.muted = muted;
-    const frameDoc = dragPreview ? { ...doc, layers: doc.layers.map(item => item.id === dragPreview.id ? { ...item, ...dragPreview } : item) } : doc;
+    const frameDoc = dragPreview ? { ...activeDoc, layers: activeDoc.layers.map(item => item.id === dragPreview.id ? { ...item, ...dragPreview } : item) } : activeDoc;
     const paint = () => drawFrame(target, frameDoc, moment, bank.current, preview || playing ? undefined : selected);
     paint();
     const videos = [...bank.current.values()].filter(element => element instanceof HTMLVideoElement && element.seeking);
     videos.forEach(video => video.addEventListener("seeked", paint, { once: true }));
     return () => videos.forEach(video => video.removeEventListener("seeked", paint));
-  }, [doc, dragPreview, time, bank, version, playing, muted, selected, preview]);
+  }, [doc, dragPreview, timelineDraft, time, bank, version, playing, muted, selected, preview]);
 
   function commit(edit: (current: Document) => Document) {
     if (!writable || exporting) return;
@@ -183,13 +205,79 @@ function EditorSurface({ project, assets: initialAssets, workspace, userId, back
     setTime(value);
   }
 
-  function add(kind: LayerKind, asset?: Asset) {
+  function chooseTool(next: Tool) {
+    setTool(next);
+    if (next === "Efek" || next === "Animasi" || next === "Transisi") {
+      setPropertyTab(next);
+      setRightOpen(true);
+      setPanel("properties");
+    } else {
+      setAssetTool(next);
+      setLeftOpen(true);
+      setPanel("tools");
+    }
+  }
+
+  function togglePanel(which: "tools" | "properties") {
+    if (window.matchMedia("(min-width: 981px)").matches) {
+      if (which === "tools") setLeftOpen(!leftOpen);
+      else setRightOpen(!rightOpen);
+    } else setPanel(panel === which ? null : which);
+  }
+
+  function linkAssets(files: Asset[]) {
+    setAssets(current => [...files.filter(asset => !current.some(existing => existing.id === asset.id)), ...current]);
+    commit(current => {
+      const ids = [...new Set([...current.assetIds, ...files.map(asset => asset.id)])];
+      return { ...current, assetIds: ids.slice(0, 200) };
+    });
+  }
+
+  function kindOf(asset: Asset): LayerKind | undefined {
+    return asset.mime_type.startsWith("audio/") ? "audio" : asset.mime_type.startsWith("video/") ? "video" :
+      asset.mime_type.startsWith("image/") ? "image" : undefined;
+  }
+
+  function add(kind: LayerKind, asset?: Asset, options: Partial<Layer> = {}, at = time) {
     if (doc.layers.length >= 60) { setOutputStatus("Maksimal 60 layer per proyek."); return; }
-    const start = Math.min(time, doc.duration - 0.5);
-    const newLayer = makeLayer(kind, doc.duration, { start, ...(asset ? { name: asset.name, asset: asset.id, w: 1, h: 1 } : {}) });
+    const start = clamp(at, 0, doc.duration - minimumClip);
+    const mediaDuration = asset ? previews.get(asset.id)?.duration : undefined;
+    const end = mediaDuration ? clamp(start + mediaDuration, start + minimumClip, doc.duration) : doc.duration;
+    const newLayer = makeLayer(kind, doc.duration, { start, end, ...(asset ? { name: asset.name, asset: asset.id, w: 1, h: 1 } : {}), ...options });
     commit(current => ({ ...current, layers: [newLayer, ...current.layers] }));
     setSelected(newLayer.id);
     setPanel(null);
+  }
+
+  function dropAsset(id: string, at: number) {
+    if (!writable || exporting) return;
+    const asset = projectAssets.find(item => item.id === id);
+    const kind = asset && kindOf(asset);
+    if (asset && kind) { add(kind, asset, {}, at); seek(at); }
+  }
+
+  function editLayer(id: string, patch: Partial<Layer>) {
+    commit(current => ({ ...current, layers: current.layers.map(item => item.id === id && !item.locked ? { ...item, ...patch } : item) }));
+  }
+
+  function moveLayer(item: Layer, toId: string) {
+    if (item.locked) return;
+    commit(current => {
+      const from = current.layers.findIndex(row => row.id === item.id);
+      const to = current.layers.findIndex(row => row.id === toId);
+      if (from < 0 || to < 0 || from === to) return current;
+      const next = [...current.layers];
+      next.splice(to, 0, next.splice(from, 1)[0]);
+      return { ...current, layers: next };
+    });
+  }
+
+  function duplicate() {
+    if (!layer || layer.locked || doc.layers.length >= 60) return;
+    const shift = Math.min(doc.duration - layer.end, 0.3);
+    const copy: Layer = { ...layer, id: crypto.randomUUID(), name: `${layer.name} salinan`.slice(0, 180), start: layer.start + shift, end: layer.end + shift };
+    commit(current => ({ ...current, layers: current.layers.flatMap(item => item.id === layer.id ? [copy, item] : [item]) }));
+    setSelected(copy.id);
   }
 
   function update(patch: Partial<Layer>) {
@@ -209,13 +297,24 @@ function EditorSurface({ project, assets: initialAssets, workspace, userId, back
   }
 
   function startDrag(event: PointerEvent<HTMLCanvasElement>) {
+    if (event.pointerType === "touch") {
+      touches.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      event.currentTarget.setPointerCapture(event.pointerId);
+      if (touches.current.size > 1) {
+        const [a, b] = [...touches.current.values()];
+        pinch.current = { distance: Math.hypot(a.x - b.x, a.y - b.y), zoom: canvasZoom };
+        drag.current = null;
+        setDragPreview(undefined);
+        return;
+      }
+    }
     if (playing || preview || exporting) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width;
     const y = (event.clientY - rect.top) / rect.height;
     const item = doc.layers.find(item => {
       if (item.kind === "audio" || !activeLayer(item, time)) return false;
-      const transformed = interpolate(item, time);
+      const transformed = visualAt(item, time);
       const angle = -transformed.rotation * Math.PI / 180;
       const dx = (x - transformed.x) * rect.width;
       const dy = (y - transformed.y) * rect.height;
@@ -229,13 +328,23 @@ function EditorSurface({ project, assets: initialAssets, workspace, userId, back
   }
 
   function moveDrag(event: PointerEvent<HTMLCanvasElement>) {
+    if (touches.current.has(event.pointerId)) {
+      touches.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pinch.current && touches.current.size > 1) {
+        const [a, b] = [...touches.current.values()];
+        if (pinch.current.distance > 0) setCanvasZoom(clamp(pinch.current.zoom * Math.hypot(a.x - b.x, a.y - b.y) / pinch.current.distance, 0.5, 2.5));
+        return;
+      }
+    }
     if (!drag.current) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const { layer, x, y } = drag.current;
     setDragPreview({ id: layer.id, x: clamp((event.clientX - rect.left) / rect.width - x, 0, 1), y: clamp((event.clientY - rect.top) / rect.height - y, 0, 1) });
   }
 
-  function endDrag(cancel = false) {
+  function endDrag(event: PointerEvent<HTMLCanvasElement>, cancel = false) {
+    touches.current.delete(event.pointerId);
+    if (pinch.current && touches.current.size < 2) pinch.current = null;
     if (!cancel && dragPreview) commit(current => ({
       ...current, layers: current.layers.map(item => item.id === dragPreview.id ? { ...item, x: dragPreview.x, y: dragPreview.y } : item),
     }));
@@ -253,13 +362,13 @@ function EditorSurface({ project, assets: initialAssets, workspace, userId, back
       setOutputStatus("Cadangan komposisi diunduh. Berkas media tidak disertakan.");
       return;
     }
-    if (format === "video" && !outputType) return;
+    if (format === "video" && !videoFormat(exportOptions.format)) return;
     const controller = new AbortController();
     exportController.current = controller;
     setProgress(0);
     try {
-      if (format === "png") await exportImage(doc, Math.min(time, doc.duration - 0.001), bank.current, project.name);
-      else await exportVideo(doc, bank.current, project.name, outputType!, controller.signal, setProgress);
+      if (format === "png") await exportImage(doc, Math.min(time, doc.duration - 0.001), bank.current, project.name, exportOptions.resolution);
+      else await exportVideo(doc, bank.current, project.name, exportOptions, controller.signal, setProgress);
       setOutputStatus(controller.signal.aborted ? "Ekspor dibatalkan." : "Ekspor selesai.");
     } catch (error) {
       setOutputStatus(error instanceof Error ? error.message : "Ekspor gagal.");
@@ -281,13 +390,8 @@ function EditorSurface({ project, assets: initialAssets, workspace, userId, back
         <button className="studio-secondary preview-button" aria-pressed={preview} disabled={exporting} onClick={() => setPreview(!preview)}><Expand size={15} /> <span>{preview ? "Tutup preview" : "Preview"}</span></button>
         <div className="export-wrap">
           <button className="studio-button" disabled={exporting} aria-expanded={exportMenu} onClick={() => setExportMenu(!exportMenu)}><Download size={15} /> Ekspor</button>
-          {exportMenu && <div className="export-menu">
-            <button disabled={pending || blockedMedia} onClick={() => void exportTo("png")}>Bingkai PNG</button>
-            <button disabled={!outputType || pending || blockedMedia} onClick={() => void exportTo("video")}>
-              {outputType ? `Video ${outputType.includes("mp4") ? "MP4" : "WebM"}` : "Ekspor video belum didukung browser ini"}
-            </button>
-            <button onClick={() => void exportTo("json")}>Cadangan komposisi JSON</button>
-          </div>}
+          {exportMenu && <ExportMenu ratio={doc.ratio} options={exportOptions} update={setExportOptions}
+            blocked={pending || blockedMedia} run={format => void exportTo(format)} />}
         </div>
       </div>
     </header>
@@ -296,28 +400,43 @@ function EditorSurface({ project, assets: initialAssets, workspace, userId, back
       {exporting && <button className="studio-secondary" onClick={() => exportController.current?.abort()}>Batalkan</button>}
       {saveError && <button className="studio-secondary" onClick={back}>Kembali dengan draf lokal</button>}
     </div>}
-    <div className={`editor-layout ${preview ? "editor-preview" : ""}`}>
+    <div className={`editor-layout ${preview ? "editor-preview" : ""} ${!leftOpen ? "editor-hide-left" : ""} ${!rightOpen ? "editor-hide-right" : ""}`}
+      style={{ "--editor-stage-height": stageHeight ? `${stageHeight}px` : "calc(100dvh - 372px)" } as React.CSSProperties}>
       {!preview && <aside className={`editor-left ${panel === "tools" ? "mobile-panel-open" : ""}`}>
         <button className="editor-panel-close studio-secondary" onClick={() => setPanel(null)}>Tutup alat</button>
-        <Tools assets={assets} workspaceId={workspace.id} disabled={!writable || exporting} add={add}
-          upload={async file => {
-            const uploaded = await uploadWorkspaceAsset(workspace.id, file);
-            setAssets(current => [uploaded, ...current]);
-          }} />
+        <Tools key={assetTool === "Audio" ? "audio" : "tools"} assets={projectAssets} tool={assetTool} disabled={!writable || exporting} inUse={inUse}
+          choose={chooseTool} add={add} openImport={() => setImporting(true)}
+          detach={asset => commit(current => ({ ...current, assetIds: current.assetIds.filter(id => id !== asset.id) }))} />
       </aside>}
       <section className="editor-stage" aria-label="Kanvas editor">
         <div className="stage-toolbar">
-          <button className="studio-secondary mobile-editor-toggle" aria-expanded={panel === "tools"} onClick={() => setPanel(panel === "tools" ? null : "tools")}><PanelLeft size={15} /> Alat</button>
+          <button className="studio-secondary stage-panel-toggle" onClick={() => togglePanel("tools")} disabled={preview}><PanelLeft size={15} /> Alat</button>
           <select className="editor-input" aria-label="Rasio kanvas" value={doc.ratio} disabled={!writable || exporting}
             onChange={event => commit(current => ({ ...current, ratio: event.target.value as Ratio }))}>
             {Object.keys(ratios).map(ratio => <option key={ratio}>{ratio}</option>)}
           </select>
-          <button className="studio-secondary mobile-editor-toggle" aria-expanded={panel === "properties"} onClick={() => setPanel(panel === "properties" ? null : "properties")}><PanelRight size={15} /> Properti</button>
+          <label className="canvas-zoom">Zoom
+            <select className="editor-input" aria-label="Zoom kanvas" value={[0.5, 0.75, 1, 1.25, 1.5, 2, 2.5].includes(canvasZoom) ? canvasZoom : ""}
+              onChange={event => setCanvasZoom(Number(event.target.value))}>
+              {![0.5, 0.75, 1, 1.25, 1.5, 2, 2.5].includes(canvasZoom) && <option value="">{Math.round(canvasZoom * 100)}%</option>}
+              {[0.5, 0.75, 1, 1.25, 1.5, 2, 2.5].map(zoom => <option key={zoom} value={zoom}>{Math.round(zoom * 100)}%</option>)}
+            </select>
+          </label>
+          <label className="stage-height-control" title="Tinggi area kanvas"><input aria-label="Tinggi area kanvas" type="range" min={285} max={720}
+            value={stageHeight || Math.max(285, Math.min(720, typeof window === "undefined" ? 440 : window.innerHeight - 372))}
+            onChange={event => setStageHeight(Number(event.target.value))} /></label>
+          <button className="studio-secondary stage-panel-toggle" onClick={() => togglePanel("properties")} disabled={preview}><PanelRight size={15} /> Properti</button>
         </div>
-        <div className="stage-backdrop">
-          <canvas ref={canvas} width={width} height={height} aria-label="Pratinjau proyek"
-            style={{ "--canvas-aspect": width / height } as React.CSSProperties}
-            onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={() => endDrag()} onPointerCancel={() => endDrag(true)} />
+        <div className="stage-backdrop" onDragOver={event => {
+          if (writable && event.dataTransfer.types.includes("application/x-prasara-asset")) event.preventDefault();
+        }} onDrop={event => {
+          const id = event.dataTransfer.getData("application/x-prasara-asset");
+          if (id) { event.preventDefault(); dropAsset(id, time); }
+        }}>
+          <div className="canvas-zoom-frame" style={{ "--canvas-aspect": width / height, "--canvas-zoom": canvasZoom } as React.CSSProperties}>
+            <canvas ref={canvas} width={width} height={height} aria-label="Pratinjau proyek"
+              onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={event => endDrag(event)} onPointerCancel={event => endDrag(event, true)} />
+          </div>
         </div>
         <div className="stage-playback">
           <span className="stage-time">{timecode(time)} / {timecode(doc.duration)}</span>
@@ -334,23 +453,17 @@ function EditorSurface({ project, assets: initialAssets, workspace, userId, back
       {!preview && <>
         <aside className={`editor-right ${panel === "properties" ? "mobile-panel-open" : ""}`}>
           <button className="editor-panel-close studio-secondary" onClick={() => setPanel(null)}>Tutup properti</button>
-          <Properties layer={layer} doc={doc} time={time} disabled={!writable || exporting} update={update} reorder={reorder}
+          <Properties tab={propertyTab} onTab={setPropertyTab} layer={layer} doc={doc} time={time} disabled={!writable || exporting} update={update} reorder={reorder}
             updateDoc={patch => commit(current => ({ ...current, ...patch }))}
             keyframe={() => {
               if (!layer || layer.keyframes.length >= 60) return;
-              const at = Number((time - layer.start + layer.offset).toFixed(2));
+              const at = Number(sourceTime(layer, time).toFixed(2));
               update({ keyframes: [...layer.keyframes.filter(item => item.at !== at), { at, x: layer.x, y: layer.y, opacity: layer.opacity }].sort((a,b) => a.at - b.at) });
             }} removeKeyframe={at => layer && update({ keyframes: layer.keyframes.filter(item => item.at !== at) })} />
         </aside>
         <Timeline doc={doc} time={time} selected={selected} disabled={!writable || exporting} seek={seek} select={setSelected}
+          previews={previews} preview={setTimelineDraft} edit={editLayer} reorder={moveLayer} duplicate={duplicate} dropAsset={dropAsset}
           toggle={(item, field) => commit(current => ({ ...current, layers: current.layers.map(row => row.id === item.id ? { ...row, [field]: !row[field] } : row) }))}
-          trim={(item, edge, delta) => {
-            const target = Number((item[edge] + delta).toFixed(2));
-            if (edge === "start") {
-              const start = clamp(target, 0, item.end - minimumClip);
-              update({ start, offset: Math.max(0, item.offset + start - item.start) });
-            } else update({ end: clamp(target, item.start + minimumClip, doc.duration) });
-          }}
           split={() => {
             if (!layer || doc.layers.length >= 60) return;
             const pair = splitLayer(layer, time);
@@ -358,8 +471,10 @@ function EditorSurface({ project, assets: initialAssets, workspace, userId, back
             setSelected(pair[1].id);
           }}
           remove={() => { commit(current => ({ ...current, layers: current.layers.filter(item => item.id !== selected) })); setSelected(undefined); }}
-          add={() => add("text")} />
+          add={() => chooseTool("Teks")} />
       </>}
     </div>
+    {!preview && <BottomTools choose={chooseTool} active={tool} />}
+    {importing && <MediaImport workspace={workspace.id} assets={assets} alreadyLinked={linked} close={() => setImporting(false)} imported={linkAssets} />}
   </article>;
 }

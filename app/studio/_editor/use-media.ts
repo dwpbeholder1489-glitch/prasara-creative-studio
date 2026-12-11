@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Asset } from "../model";
 import type { Layer } from "./document";
+import { buildMediaPreview, type MediaPreview } from "./media-preview";
 import type { MediaBank, MediaElement } from "./render";
 
 function createElement(kind: Layer["kind"], url: string): MediaElement {
@@ -18,7 +19,7 @@ function createElement(kind: Layer["kind"], url: string): MediaElement {
   return media;
 }
 
-type Source = { controller: AbortController; url?: string; failed: boolean };
+type Source = { controller: AbortController; url?: string; failed: boolean; preview?: MediaPreview };
 
 export function useMedia(layers: Layer[], assets: Asset[]) {
   const bank = useRef<MediaBank>(new Map());
@@ -57,7 +58,7 @@ export function useMedia(layers: Layer[], assets: Asset[]) {
       if (source.url) URL.revokeObjectURL(source.url);
       sources.current.delete(id);
     }
-    for (const [, , asset] of entries) {
+    for (const [, kind, asset] of entries) {
       if (!allowed.has(asset) || sources.current.has(asset)) continue;
       const source: Source = { controller: new AbortController(), failed: false };
       sources.current.set(asset, source);
@@ -69,6 +70,11 @@ export function useMedia(layers: Layer[], assets: Asset[]) {
           if (source.controller.signal.aborted) return;
           source.url = URL.createObjectURL(blob);
           setVersion(current => current + 1);
+          void buildMediaPreview(kind, source.url, blob, source.controller.signal).then(preview => {
+            if (!preview || source.controller.signal.aborted) return;
+            source.preview = preview;
+            setVersion(current => current + 1);
+          }).catch(() => {});
         }).catch(() => {
           if (!source.controller.signal.aborted) {
             source.failed = true;
@@ -101,5 +107,6 @@ export function useMedia(layers: Layer[], assets: Asset[]) {
     return !element || (element instanceof HTMLImageElement ? !element.complete : element.readyState < 2);
   });
 
-  return { bank, version, unavailable, pending };
+  const previews = new Map([...sources.current].flatMap(([id, source]) => source.preview ? [[id, source.preview] as const] : []));
+  return { bank, version, unavailable, pending, previews };
 }

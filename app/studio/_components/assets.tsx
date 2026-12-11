@@ -88,7 +88,7 @@ export function Assets({ workspace, focusAsset }: { workspace: Workspace; focusA
     <div className="grid gap-5">
       {focusAsset && <Link className="studio-secondary" href={studioHref(workspace.id, "assets")}><ArrowLeft size={15} /> Semua aset</Link>}
       {writable && !focusAsset && <form className="studio-card studio-form sm:grid-cols-[1fr_auto] sm:items-end" onSubmit={upload}>
-        <label>Unggah gambar, video, atau audio (maks. 4 MB)<input type="file" name="file" required accept={assetTypes.join(",")} /></label>
+        <label>Unggah media, PDF, atau TXT (maks. 50 MB)<input type="file" name="file" required accept={assetTypes.join(",")} /></label>
         <button className="studio-button" disabled={busy}>Unggah aset</button>
       </form>}
       <p role="status" className="text-sm text-muted">{busy ? "Memproses aset…" : message}</p>

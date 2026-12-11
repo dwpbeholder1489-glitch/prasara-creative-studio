@@ -23,8 +23,10 @@ export const projectStatus = { draft: "Draf", in_progress: "Dikerjakan", complet
 export const roleLabel = { owner: "Pemilik", editor: "Editor", viewer: "Pembaca" };
 export const timeZones = { "Asia/Jakarta": "WIB", "Asia/Makassar": "WITA", "Asia/Jayapura": "WIT", UTC: "UTC" };
 export const bucket = "studio-assets";
-export const assetTypes = [
+export const mediaTypes = [
   "image/jpeg", "image/png", "image/webp", "image/gif", "image/avif",
-  "video/mp4", "video/webm", "video/quicktime", "audio/mpeg", "audio/wav", "audio/mp4", "audio/ogg",
+  "video/mp4", "video/webm", "video/quicktime", "audio/mpeg", "audio/wav", "audio/mp4", "audio/ogg", "audio/webm",
 ];
+export const assetTypes = [...mediaTypes, "application/pdf", "text/plain"];
+export const maxAssetBytes = 50_000_000;
 export const canEdit = (role: Role) => role === "owner" || role === "editor";

@@ -40,7 +40,7 @@ hanya memakai kunci publishable dan sesi pengguna untuk operasi data.
 - Brief, nama, dan status proyek tersimpan otomatis. Pembaruan menggunakan
   versi server untuk mencegah sesi lama menimpa perubahan sesi lain.
 - Pustaka menggunakan bucket privat `studio-assets`, dengan batas per file
-  4 MB. Unduhan memerlukan sesi dan keanggotaan workspace. Pengaturan profil
+  50 MB. Unduhan memerlukan sesi dan keanggotaan workspace. Pengaturan profil
   menyimpan nama tampilan dan zona waktu dashboard.
 
 Migrasi berada di `supabase/migrations/`. Untuk Supabase Auth, pakai URL
@@ -81,3 +81,23 @@ proyek lokal atau hapus akun sintetis setelah pengujian.
 Uji model timeline dengan `node --test tests/studio-editor.test.mjs`. Foto
 arsitektur pada halaman utama dan dashboard berasal dari Unsplash
 (`photo-1486406146926-c627a92ad1ab`).
+
+### Motion & Video Editor
+
+- **Impor media** mendukung beberapa file dari galeri, pemilih file, kamera
+  yang didukung perangkat, dan pustaka workspace. Periksa pratinjau, format,
+  dan progres tiap file sebelum menambahkannya ke aset proyek. PDF dan TXT
+  tersimpan sebagai lampiran, sementara gambar, video, dan audio menjadi
+  layer. Batas per file 50 MB. Format yang bisa diputar mengikuti codec browser.
+- **Timeline** menampilkan cuplikan dari video dan waveform dari audio yang
+  dapat didekode. Klip dapat diseret, dipotong, dibagi, diduplikasi, dikunci,
+  disembunyikan, dan diurutkan. Snapping membantu menyelaraskan klip ke
+  batas klip lain dan playhead. Gunakan drag pada grip untuk mengurutkan layer.
+- **Animasi dan efek** diterapkan ke layer: fade, geser, zoom, efek berulang,
+  dissolve atau wipe, filter, dan penyesuaian warna. Kecepatan dan volume media
+  ikut dirender. Stock library, render server, dan efek lanjutan seperti
+  chroma key belum tersedia.
+- **Ekspor** mendukung 480p, 720p, atau 1080p, target 24/30/60 fps, dan tiga
+  tingkat bitrate. WebM dan MP4 ditawarkan sesuai kemampuan enkoder browser.
+  Render berlangsung secara real time. Resolusi PNG mengikuti pengaturan
+  resolusi yang dipilih. Tautan aset privat tetap memerlukan autentikasi.

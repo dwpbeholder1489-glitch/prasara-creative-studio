@@ -237,3 +237,6 @@
 @media(max-width:720px) {
   .studio-shell[data-keyboard="true"] .studio-mobile-nav { display:none; }
 }
+@media(max-width:720px) {
+  .studio-shell[data-keyboard="true"] .editor-bottom-tools { display:none; }
+}

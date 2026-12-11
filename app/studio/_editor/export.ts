@@ -1,4 +1,4 @@
-import { ratios, type Document } from "./document";
+import { ratios, type Document, type Ratio } from "./document";
 import { drawFrame, syncMedia, waitForFrame, type MediaBank } from "./render";
 
 export function saveFile(blob: Blob, name: string) {
@@ -10,14 +10,22 @@ export function saveFile(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-function makeCanvas(doc: Document) {
+export type ExportOptions = { resolution: 480 | 720 | 1080; fps: 24 | 30 | 60; format: "webm" | "mp4"; quality: "standard" | "high" | "maximum" };
+
+export function exportSize(ratio: Ratio, resolution: number) {
+  const [w, h] = ratios[ratio];
+  const scale = resolution / Math.min(w, h);
+  return [Math.round(w * scale / 2) * 2, Math.round(h * scale / 2) * 2] as const;
+}
+
+function makeCanvas(doc: Document, resolution: number) {
   const canvas = document.createElement("canvas");
-  [canvas.width, canvas.height] = ratios[doc.ratio];
+  [canvas.width, canvas.height] = exportSize(doc.ratio, resolution);
   return canvas;
 }
 
-export async function exportImage(doc: Document, time: number, bank: MediaBank, name: string) {
-  const canvas = makeCanvas(doc);
+export async function exportImage(doc: Document, time: number, bank: MediaBank, name: string, resolution: number) {
+  const canvas = makeCanvas(doc, resolution);
   syncMedia(doc, time, bank, false);
   await Promise.all(doc.layers.map(layer => waitForFrame(layer, time, bank)));
   drawFrame(canvas, doc, time, bank);
@@ -26,15 +34,18 @@ export async function exportImage(doc: Document, time: number, bank: MediaBank, 
   saveFile(blob, `${name}.png`);
 }
 
-export function videoFormat() {
+export function videoFormat(format: ExportOptions["format"] = "webm") {
   if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) return null;
-  return ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"]
-    .find(type => MediaRecorder.isTypeSupported(type)) ?? null;
+  const types = format === "webm" ? ["video/webm;codecs=vp8,opus", "video/webm"] : ["video/mp4"];
+  return types.find(type => MediaRecorder.isTypeSupported(type)) ?? null;
 }
 
-export async function exportVideo(doc: Document, bank: MediaBank, name: string, mimeType: string, signal: AbortSignal, onProgress: (n: number) => void) {
-  const canvas = makeCanvas(doc);
-  const stream = canvas.captureStream(30);
+export async function exportVideo(doc: Document, bank: MediaBank, name: string, options: ExportOptions, signal: AbortSignal, onProgress: (n: number) => void) {
+  const mimeType = videoFormat(options.format);
+  if (!mimeType) throw new Error("Format video tidak didukung browser ini.");
+  const canvas = makeCanvas(doc, options.resolution);
+  const stream = canvas.captureStream(options.fps);
+  const renderDoc = { ...doc, layers: doc.layers.map(layer => ({ ...layer, volume: 1 })) };
   const audio = doc.layers.some(layer => !layer.hidden && (layer.kind === "audio" || layer.kind === "video")) ? new AudioContext() : null;
   const exports: MediaBank = new Map();
   let recorder: MediaRecorder | undefined;
@@ -52,10 +63,14 @@ export async function exportVideo(doc: Document, bank: MediaBank, name: string, 
         continue;
       }
       const clone = element.cloneNode(true) as HTMLMediaElement;
-      clone.volume = element.volume;
+      clone.volume = 1;
       clone.preload = "auto";
       if (clone instanceof HTMLVideoElement) clone.playsInline = true;
-      if (audio && destination) audio.createMediaElementSource(clone).connect(destination);
+      if (audio && destination) {
+        const gain = audio.createGain();
+        gain.gain.value = doc.layers.find(layer => layer.id === id)?.volume ?? 1;
+        audio.createMediaElementSource(clone).connect(gain).connect(destination);
+      }
       exports.set(id, clone);
       if (clone.readyState < 2) tasks.push(new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error("Media ekspor gagal dimuat.")), 8000);
@@ -66,9 +81,11 @@ export async function exportVideo(doc: Document, bank: MediaBank, name: string, 
     }
     await Promise.all(tasks);
     if (signal.aborted) return;
-    syncMedia(doc, 0, exports, false);
+    syncMedia(renderDoc, 0, exports, false);
     await Promise.all(doc.layers.map(layer => waitForFrame(layer, 0, exports)));
-    recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 5_000_000 });
+    const quality = { standard: 2.5, high: 5, maximum: 8 }[options.quality];
+    const videoBitsPerSecond = Math.round(quality * 1_000_000 * (options.resolution / 720) ** 1.4 * (options.fps / 30) ** 0.35);
+    recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond, audioBitsPerSecond: options.quality === "standard" ? 96_000 : 160_000 });
     const chunks: BlobPart[] = [];
     const result = new Promise<Blob>((resolve, reject) => {
       recorder!.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
@@ -85,12 +102,12 @@ export async function exportVideo(doc: Document, bank: MediaBank, name: string, 
         if (recorder?.state === "recording") recorder.stop();
         return;
       }
-      syncMedia(doc, time, exports, true);
+      syncMedia(renderDoc, time, exports, true);
       drawFrame(canvas, doc, time, exports);
       onProgress(Math.floor(time / doc.duration * 100));
       frame = requestAnimationFrame(tick);
     };
-    syncMedia(doc, 0, exports, true);
+    syncMedia(renderDoc, 0, exports, true);
     frame = requestAnimationFrame(tick);
     const blob = await result;
     if (!signal.aborted) {
