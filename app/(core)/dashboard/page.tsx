@@ -1,3 +1,4 @@
+import { ownerOnly } from "@/lib/availability";
 import Link from "next/link";
 import { ArrowUpRight, Boxes, UserRound } from "lucide-react";
 import { requireAccount } from "@/lib/core";
@@ -13,6 +14,6 @@ export default async function Dashboard({searchParams}:{searchParams:Promise<{no
     <div className="core-grid">{(data??[]).map(w=><Link className="core-card core-space-card" key={w.id} href={"/w/"+w.id}><span className="core-icon">{w.kind==="personal"?<UserRound size={21}/>:<Boxes size={21}/>}</span><div><h3>{w.name}</h3><p className="core-subtle">{w.kind==="personal"?"Pribadi":"Tim"}</p></div><ArrowUpRight size={18}/></Link>)}</div>
     {!data?.length&&<p className="core-card core-subtle">Belum ada workspace. Hubungi admin bila workspace pribadi tidak muncul setelah verifikasi akun.</p>}
   </section>
-  <section className="core-card core-stack"><h2>Buat workspace tim</h2><form action={createTeam} className="core-actions core-build-team"><label className="core-field">Nama workspace<input name="name" required minLength={2} maxLength={80} placeholder="Contoh: Tim Produksi"/></label><button className="core-btn core-btn-primary">Buat workspace</button></form></section>
+  {!ownerOnly()&&<section className="core-card core-stack"><h2>Buat workspace tim</h2><form action={createTeam} className="core-actions core-build-team"><label className="core-field">Nama workspace<input name="name" required minLength={2} maxLength={80} placeholder="Contoh: Tim Produksi"/></label><button className="core-btn core-btn-primary">Buat workspace</button></form></section>}
  </main>;
 }

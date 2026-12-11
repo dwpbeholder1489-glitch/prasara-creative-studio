@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { studioClient } from "@/lib/supabase";
 import { authOrigin } from "@/lib/env";
 import { requireAccount } from "@/lib/core";
+import { ownerOnly } from "@/lib/availability";
 
 const jump=(mode:string,notice:string):never=>redirect("/auth/"+mode+"?notice="+notice);
 const val=(fm:FormData,key:string)=>String(fm.get(key)??"");
@@ -18,7 +19,9 @@ export async function register(fm:FormData){
   if(!sb||!origin)return jump("register","setup");
   const email=val(fm,"email").trim(),password=val(fm,"password"),name=val(fm,"name").trim();
   if(name.length<2||name.length>80||password.length<10||password.length>72||password!==val(fm,"confirm"))return jump("register","fields");
-  const {data,error}=await sb.auth.signUp({email,password,options:{data:{display_name:name},emailRedirectTo:origin+"/auth/callback?flow=signup"}});
+  const activation=val(fm,"activation").trim();
+  if(ownerOnly()&&!/^[A-Za-z0-9_-]{43}$/.test(activation))return jump("register","ownerLink");
+  const {data,error}=await sb.auth.signUp({email,password,options:{data:{display_name:name,...(ownerOnly()?{owner_activation:activation}:{})},emailRedirectTo:origin+"/auth/callback?flow=signup"}});
   if(error&&error.status!==422)return jump("register",error.status===429?"limit":"retry");
   if(data?.session)redirect("/dashboard");
   jump("login","check");

@@ -27,3 +27,7 @@ Personal workspace is private and unshareable. Team membership requires a regist
 - `npm ci && npm run build && npm run typecheck`
 - `find 'app/(core)/w' -name model.test.mjs -exec node {} \;`
 - Follow [the database instructions](database.md) to run SQL authorization checks against actual PostgreSQL.
+
+## Initial owner-only launch
+
+Keep `CREATIVE_TEAM_ENABLED=false`. In the dedicated Supabase project, the second migration denies signup for every email until the approved email is inserted into the private allowlist. Seed just the owner email out-of-band (don't put personal details in SQL files or public Git history); use a parameterized equivalent of a parameterized insert of the approved email, SHA-256 digest of a cryptographically random 32-byte base64url token, and an expiry. Deliver that token privately as `/auth/register#token`, not as a query parameter. The trigger strips the transient token metadata from the Auth account. The verified email remains required; possession of the activation link alone does not establish an Auth session. Do not remove the database-side check to enable collaboration testing on production. Sign in and reset flows still require verified email; first activation and recovery should be tested using the owner's mailbox with the owner participating.
