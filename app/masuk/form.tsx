@@ -13,7 +13,7 @@ function authMessage(error: { code?: string; status?: number }, registering: boo
     case "email_address_invalid":
       return "Alamat email tidak dikenali. Periksa kembali penulisannya.";
     case "email_address_not_authorized":
-      return "Layanan email Studio belum mengizinkan pengiriman ke alamat ini.";
+      return "Layanan email Studio belum bisa mengirim tautan verifikasi ke alamat ini. Hubungi pengelola Studio.";
     case "email_exists":
     case "user_already_exists":
       return "Email ini sudah terdaftar. Silakan masuk atau kirim ulang email verifikasi.";
@@ -28,7 +28,7 @@ function authMessage(error: { code?: string; status?: number }, registering: boo
     default:
       if (error.status === 0) return "Koneksi ke Studio gagal. Periksa jaringan dan coba lagi.";
       return registering
-        ? "Pendaftaran belum berhasil. Gunakan email pemilik atau email yang tercantum pada undangan tim."
+        ? "Pendaftaran belum berhasil. Periksa alamat email dan coba lagi."
         : "Gagal masuk. Coba lagi sebentar.";
   }
 }
@@ -135,6 +135,7 @@ export function AuthForm() {
   return (
     <>
       <h1 className="font-display text-4xl tracking-tight">{register ? "Daftar ke Studio" : "Masuk ke Studio"}</h1>
+      {register && <p className="mt-3 text-sm text-muted">Daftar dengan email Anda untuk membuat workspace pribadi. Setelah verifikasi, Anda juga bisa menerima undangan tim.</p>}
       <form onSubmit={submit} className="studio-form mt-7" key={String(register)}>
         {register && <label>Nama tampilan<input name="name" maxLength={80} required autoComplete="name" /></label>}
         <label>Email<input type="email" name="email" maxLength={254} required autoComplete="email" /></label>

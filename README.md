@@ -31,9 +31,9 @@ aplikasi di Supabase lokal, atur `NEXT_PUBLIC_STUDIO_SUPABASE_URL` dan
 `NEXT_PUBLIC_STUDIO_SUPABASE_PUBLISHABLE_KEY` sebelum menjalankan Next.js. Aplikasi
 hanya memakai kunci publishable dan sesi pengguna untuk operasi data.
 
-- Pendaftaran dibatasi untuk email pemilik atau alamat dengan undangan tim
-  aktif. Pengguna memverifikasi email sebelum masuk. Penerima undangan
-  menggunakan kode undangan di menu **Tim** untuk membuka workspace bersama.
+- Pendaftaran terbuka untuk alamat email yang valid. Pengguna memverifikasi
+  email sebelum masuk. Untuk membuka workspace bersama, penerima undangan
+  menggunakan kode undangan di menu **Tim**.
 - Workspace personal dibuat saat pendaftaran. Pemilik dapat menambah workspace
   tim, mengubah peran, dan mencabut akses. Akses ke proyek dan aset berasal
   dari keanggotaan workspace di database.
@@ -48,8 +48,9 @@ produksi `https://prasara-creative-studio.vercel.app` sebagai Site URL dan
 izinkan redirect ke `https://prasara-creative-studio.vercel.app/auth/konfirmasi`.
 Untuk pengembangan lokal, tambahkan URL callback lokal ke daftar redirect
 proyek lokal. Gunakan Mailpit pada Supabase CLI untuk menguji email tanpa
-mengirim ke alamat sungguhan. Pengiriman email produksi mengikuti kebijakan
-dan konfigurasi SMTP pada proyek Supabase.
+mengirim ke alamat sungguhan. Pendaftaran publik memerlukan SMTP khusus pada proyek Supabase Creative Studio.
+Pengirim bawaan Supabase membatasi tujuan email ke anggota organisasi dan
+menerapkan kuota pengiriman yang rendah.
 
 Uji integrasi `node tests/studio-integration.cjs` memerlukan
 `PRASARA_TEST_SUPABASE_URL`, `PRASARA_TEST_SUPABASE_KEY`, dan
