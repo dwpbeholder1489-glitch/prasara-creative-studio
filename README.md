@@ -31,9 +31,9 @@ aplikasi di Supabase lokal, atur `NEXT_PUBLIC_STUDIO_SUPABASE_URL` dan
 `NEXT_PUBLIC_STUDIO_SUPABASE_PUBLISHABLE_KEY` sebelum menjalankan Next.js. Aplikasi
 hanya memakai kunci publishable dan sesi pengguna untuk operasi data.
 
-- Pendaftaran pemilik memakai kode aktivasi. Pemilik workspace tim dapat
-  membuat kode undangan terikat email dan peran, lalu membagikannya kepada
-  penerima. Penerima memverifikasi email, masuk, dan menggunakan kode di menu **Tim**.
+- Pendaftaran dibatasi untuk email pemilik atau alamat dengan undangan tim
+  aktif. Pengguna memverifikasi email sebelum masuk. Penerima undangan
+  menggunakan kode undangan di menu **Tim** untuk membuka workspace bersama.
 - Workspace personal dibuat saat pendaftaran. Pemilik dapat menambah workspace
   tim, mengubah peran, dan mencabut akses. Akses ke proyek dan aset berasal
   dari keanggotaan workspace di database.

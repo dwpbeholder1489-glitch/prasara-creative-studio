@@ -42,7 +42,7 @@ a:focus-visible {
   .studio-form label, .studio-field { @apply grid gap-1.5 text-sm font-semibold; }
   .studio-form input, .studio-form select, .studio-form textarea,
   .studio-field input, .studio-field select {
-    @apply min-w-0 rounded-lg border border-ink/20 bg-white px-3 py-2.5 text-sm font-normal text-ink focus:outline-2 focus:outline-plum;
+    @apply min-w-0 rounded-lg border border-ink/20 bg-white px-3 py-2.5 text-base font-normal text-ink focus:outline-2 focus:outline-plum;
   }
   .studio-button { @apply inline-flex w-fit items-center justify-center rounded-lg bg-plum px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#513866] disabled:opacity-50; }
   .studio-secondary { @apply inline-flex w-fit items-center rounded-lg border border-ink/15 px-3 py-2 text-sm font-semibold text-plum hover:bg-lavender/30 disabled:opacity-50; }

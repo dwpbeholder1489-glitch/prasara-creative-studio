@@ -20,6 +20,7 @@ function authMessage(error: { code?: string; status?: number }, registering: boo
     case "email_not_confirmed":
       return "Email belum diverifikasi. Buka tautan di email Anda atau kirim ulang email verifikasi.";
     case "over_email_send_rate_limit":
+      return "Batas pengiriman email verifikasi tercapai. Coba lagi dalam sekitar satu jam.";
     case "over_request_rate_limit":
       return "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.";
     case "invalid_credentials":
@@ -27,7 +28,7 @@ function authMessage(error: { code?: string; status?: number }, registering: boo
     default:
       if (error.status === 0) return "Koneksi ke Studio gagal. Periksa jaringan dan coba lagi.";
       return registering
-        ? "Pendaftaran belum berhasil. Pastikan kode aktivasi masih berlaku dan sesuai dengan email ini."
+        ? "Pendaftaran belum berhasil. Gunakan email pemilik atau email yang tercantum pada undangan tim."
         : "Gagal masuk. Coba lagi sebentar.";
   }
 }
@@ -99,12 +100,11 @@ export function AuthForm() {
     setMessage("");
     try {
       if (register) {
-        const activation = String(values.get("activation")).trim();
         const { data, error } = await supabase.auth.signUp({
           email, password,
           options: {
             emailRedirectTo: confirmationUrl(),
-            data: { display_name: String(values.get("name")).trim(), owner_activation: activation },
+            data: { display_name: String(values.get("name")).trim() },
           },
         });
         if (error) {
@@ -114,7 +114,6 @@ export function AuthForm() {
           setMessage("Jika email sudah terdaftar, silakan masuk atau kirim ulang email verifikasi.");
           setVerificationEmail(email);
         } else {
-          sessionStorage.setItem("studio-pending-invitation", activation);
           if (data.session) window.location.assign("/studio");
           else {
             setVerificationEmail(email);
@@ -141,7 +140,6 @@ export function AuthForm() {
         <label>Email<input type="email" name="email" maxLength={254} required autoComplete="email" /></label>
         <PasswordField register={register} />
         {register && <PasswordField register confirmation />}
-        {register && <label>Kode aktivasi atau undangan<input name="activation" maxLength={128} required autoComplete="off" /></label>}
         <button className="studio-button" disabled={busy}>{busy ? "Memproses…" : register ? "Daftar" : "Masuk"}</button>
       </form>
       <p role="status" className="mt-4 text-sm text-muted">{message}</p>
@@ -149,7 +147,7 @@ export function AuthForm() {
       <div>
         <button type="button" className="mt-5 text-sm font-semibold text-plum underline" disabled={busy}
           onClick={() => { setRegister(!register); setMessage(""); setVerificationEmail(""); }}>
-          {register ? "Sudah punya akun? Masuk" : "Punya kode aktivasi? Daftar"}
+          {register ? "Sudah punya akun? Masuk" : "Belum punya akun? Daftar"}
         </button>
       </div>
     </>
