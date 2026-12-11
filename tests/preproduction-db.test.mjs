@@ -37,7 +37,7 @@ test("actual PostgreSQL migrations: create, save, version, RLS and atomic concur
       create table storage.objects(bucket_id text,name text);
     `);
     await db.exec(await sql("20261211063847_studio_core.sql"));
-    await db.exec(await sql("20261211113000_studio_preproduction.sql"));
+    await db.exec(await sql("20261211113346_studio_preproduction.sql"));
     for (const [role,id] of Object.entries(ids)) {
       await db.query("insert into auth.users(id,email,raw_user_meta_data) values($1,$2,'{}')",[id,role+"@example.invalid"]);
     }

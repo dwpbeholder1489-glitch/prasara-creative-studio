@@ -115,7 +115,7 @@ Open **Script & Storyboard** in the existing Studio sidebar (on phones, **Lainny
 
 ### Phase 04 rollout checks
 
-Only deploy migration `20261211113000_studio_preproduction.sql` on the **dedicated Creative Studio** Supabase project (never PRASARA OS). Build and test before applying to production; deploy app code only after the migration is confirmed. The migration is additive and preserves existing project and media records. It can safely remain if the frontend is rolled back.
+Only deploy migration `20261211113346_studio_preproduction.sql` on the **dedicated Creative Studio** Supabase project (never PRASARA OS). Build and test before applying to production; deploy app code only after the migration is confirmed. The migration is additive and preserves existing project and media records. It can safely remain if the frontend is rolled back.
 
 ```sh
 npm ci
