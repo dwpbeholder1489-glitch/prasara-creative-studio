@@ -3,7 +3,7 @@ import { studioServer } from "./server";
 import { Studio } from "./_components/studio";
 import type { Profile, Role } from "./model";
 
-export default async function StudioPage({ searchParams }: { searchParams: Promise<{ workspace?: string | string[] }> }) {
+export default async function StudioPage() {
   const supabase = await studioServer();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user || user.is_anonymous) redirect("/masuk");
@@ -16,6 +16,5 @@ export default async function StudioPage({ searchParams }: { searchParams: Promi
   ]);
 
   if (profile.error || workspaces.error) throw new Error("Gagal membuka ruang kerja.");
-  const { workspace } = await searchParams;
-  return <Studio initialWorkspace={typeof workspace === "string" ? workspace : undefined} email={user.email ?? ""} profile={profile.data} workspaces={workspaces.data.map(({ role, workspace }) => ({ ...workspace, role }))} />;
+  return <Studio email={user.email ?? ""} profile={profile.data} workspaces={workspaces.data.map(({ role, workspace }) => ({ ...workspace, role }))} />;
 }

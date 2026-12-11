@@ -1,12 +1,16 @@
 "use client";
 
+import Link from "next/link";
+import { ArrowLeft, Image, Film, Music } from "lucide-react";
+import { studioHref } from "../navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { assetTypes, bucket, canEdit, type Asset, type Workspace } from "../model";
 import { studioClient } from "../supabase";
+import { uploadWorkspaceAsset } from "../asset-upload";
 
 const pageSize = 30;
 
-export function Assets({ workspace }: { workspace: Workspace }) {
+export function Assets({ workspace, focusAsset }: { workspace: Workspace; focusAsset?: string | null }) {
   const [assets, setAssets] = useState<Asset[]>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -17,9 +21,9 @@ export function Assets({ workspace }: { workspace: Workspace }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    studioClient().from("assets").select("id,name,object_path,mime_type,size_bytes", { count: "exact" })
-      .eq("workspace_id", workspace.id).order("created_at", { ascending: false }).order("id")
-      .range(page * pageSize, (page + 1) * pageSize - 1).abortSignal(controller.signal).returns<Asset[]>()
+    let query = studioClient().from("assets").select("id,name,object_path,mime_type,size_bytes", { count: "exact" }).eq("workspace_id", workspace.id);
+    query = focusAsset ? query.eq("id", focusAsset) : query.order("created_at", { ascending: false }).order("id").range(page * pageSize, (page + 1) * pageSize - 1);
+    query.abortSignal(controller.signal).returns<Asset[]>()
       .then(({ data, count, error }) => {
         if (controller.signal.aborted) return;
         setAssets(data ?? []);
@@ -27,40 +31,26 @@ export function Assets({ workspace }: { workspace: Workspace }) {
         if (error) setMessage("Pustaka aset gagal dimuat.");
       });
     return () => controller.abort();
-  }, [workspace.id, page, revision]);
+  }, [workspace.id, page, revision, focusAsset]);
 
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const file = new FormData(form).get("file");
-    if (!(file instanceof File) || !assetTypes.includes(file.type) || file.size < 1 || file.size > 4_000_000) {
-      setMessage("Pilih gambar, video, atau audio yang didukung dengan ukuran maksimal 4 MB.");
-      return;
-    }
+    if (!(file instanceof File)) return;
     setBusy(true);
     setMessage("");
-    const db = studioClient();
-    const id = crypto.randomUUID();
-    const object_path = `${workspace.id}/${id}`;
-    const { error } = await db.from("assets").insert({
-      id, workspace_id: workspace.id, object_path, name: file.name.trim().slice(0, 180),
-      mime_type: file.type, size_bytes: file.size,
-    });
-    if (error) setMessage("Data aset gagal disimpan.");
-    else {
-      const uploaded = await db.storage.from(bucket).upload(object_path, file, { contentType: file.type, cacheControl: "0" });
-      if (uploaded.error) {
-        const cleanup = await db.storage.from(bucket).remove([object_path]);
-        if (!cleanup.error) await db.from("assets").delete().eq("id", id).eq("workspace_id", workspace.id);
-        setMessage("Unggahan gagal. Coba unggah kembali.");
-      } else {
-        form.reset();
-        setPage(0);
-        setMessage("Aset berhasil diunggah.");
-      }
-      reload((value) => value + 1);
+    try {
+      await uploadWorkspaceAsset(workspace.id, file);
+      form.reset();
+      setPage(0);
+      setMessage("Aset berhasil diunggah.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unggahan gagal.");
+    } finally {
+      reload(value => value + 1);
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   async function download(asset: Asset) {
@@ -96,7 +86,8 @@ export function Assets({ workspace }: { workspace: Workspace }) {
 
   return (
     <div className="grid gap-5">
-      {writable && <form className="studio-card studio-form sm:grid-cols-[1fr_auto] sm:items-end" onSubmit={upload}>
+      {focusAsset && <Link className="studio-secondary" href={studioHref(workspace.id, "assets")}><ArrowLeft size={15} /> Semua aset</Link>}
+      {writable && !focusAsset && <form className="studio-card studio-form sm:grid-cols-[1fr_auto] sm:items-end" onSubmit={upload}>
         <label>Unggah gambar, video, atau audio (maks. 4 MB)<input type="file" name="file" required accept={assetTypes.join(",")} /></label>
         <button className="studio-button" disabled={busy}>Unggah aset</button>
       </form>}
@@ -105,7 +96,7 @@ export function Assets({ workspace }: { workspace: Workspace }) {
       {assets?.length === 0 && !message && <p className="studio-card text-sm text-muted">Belum ada aset di workspace ini.</p>}
       {!!assets?.length && <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {assets.map((asset) => <li key={asset.id} className="studio-card grid content-between gap-4">
-          <div><h2 className="break-all font-semibold">{asset.name}</h2>
+          <div><div className="asset-preview">{asset.mime_type.startsWith("image/") ? <img src={`/studio/aset/${asset.id}?preview`} alt="" /> : asset.mime_type.startsWith("video/") ? <Film size={30} /> : asset.mime_type.startsWith("audio/") ? <Music size={30} /> : <Image size={30} />}</div><h2 className="mt-3 break-all font-semibold">{asset.name}</h2>
             <p className="mt-1 text-xs text-muted">{asset.mime_type} · {new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(asset.size_bytes / 1000)} KB</p></div>
           <div className="flex flex-wrap gap-2">
             <button className="studio-secondary" disabled={busy} onClick={() => download(asset)}>Unduh</button>

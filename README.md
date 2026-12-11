@@ -59,3 +59,25 @@ objek `users` dengan `id` dan `email`). Gunakan akun terverifikasi khusus
 uji dengan alamat `studio-phase02-*@example.invalid`. Skrip membuat
 workspace dan proyek uji serta membersihkan berkas yang diunggah. Gunakan
 proyek lokal atau hapus akun sintetis setelah pengujian.
+
+## Creative Editor
+
+- Buka editor dari proyek yang sudah ada, Quick Create Project, atau salah satu
+  template bawaan. Template merupakan komposisi yang dapat diedit dan disimpan
+  sebagai proyek baru.
+- Tambahkan teks, bentuk, gambar, video, atau audio dari pustaka privat.
+  Pilih layer di timeline, gunakan pegangan trim atau isian waktu, dan pilih
+  **Split layer** untuk membagi klip di playhead. Tab **Animasi** menyimpan
+  keyframe posisi dan opasitas. **Efek** menyediakan filter visual dasar.
+- Komposisi tersimpan di `projects.editor_state` dan menggunakan versi baris
+  untuk mencegah penimpaan dari tab lain. Dashboard memakai status proyek dan
+  waktu pembaruan aktual. Production Activity merangkum perubahan terakhir
+  tiap proyek.
+- Ekspor PNG mengambil bingkai aktif. Ekspor Video memakai enkoder browser
+  (WebM atau MP4 sesuai dukungan) dan berjalan selama durasi komposisi. Biarkan
+  tab aktif selama ekspor. Cadangan JSON berisi komposisi tanpa berkas media.
+- Transisi, efek lanjutan, stock library, dan render di server belum tersedia.
+
+Uji model timeline dengan `node --test tests/studio-editor.test.mjs`. Foto
+arsitektur pada halaman utama dan dashboard berasal dari Unsplash
+(`photo-1486406146926-c627a92ad1ab`).

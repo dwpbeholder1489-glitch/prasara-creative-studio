@@ -1,14 +1,15 @@
-import Link from "next/link";
 import { Suspense } from "react";
+import { Brand } from "../_components/brand";
 import { AuthForm } from "./form";
 
 export default function LoginPage() {
-  return (
-    <main className="mx-auto grid min-h-dvh max-w-md content-center px-6 py-12">
-      <Link href="/" className="mb-8 text-sm font-bold tracking-widest text-plum">PRASARA / CREATIVE STUDIO</Link>
-      <div className="rounded-3xl border border-ink/10 bg-white p-7 shadow-sm sm:p-9">
+  return <main className="auth-layout">
+    <aside className="auth-art"><Brand /><p>Produksi kreatif,<br />dari brief hingga rilis.</p></aside>
+    <div className="auth-content">
+      <div className="auth-mobile-brand"><Brand /></div>
+      <div className="auth-card studio-card">
         <Suspense fallback={<p>Memuat formulir…</p>}><AuthForm /></Suspense>
       </div>
-    </main>
-  );
+    </div>
+  </main>;
 }

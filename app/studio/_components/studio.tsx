@@ -1,27 +1,53 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Building2, ChevronDown, Clapperboard, Folder, Image, Layers3, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Settings as SettingsIcon, Users, X } from "lucide-react";
+import { Brand } from "../../_components/brand";
 import { studioClient } from "../supabase";
-import { roleLabel, type Profile, type Workspace } from "../model";
-import { Projects } from "./projects";
+import { canEdit, roleLabel, type Profile, type Workspace } from "../model";
+import { Jobs } from "./projects";
 import { Assets } from "./assets";
 import { Settings, Team } from "./settings";
-import { Dashboard } from "./dashboard";
+import { Dashboard, FormatIcon, Templates } from "./dashboard";
+import { GlobalSearch } from "./global-search";
+import { sectionNames, sections, studioHref, type Section } from "../navigation";
+import { blank, formats, type Format } from "../_editor/document";
+import { Editor } from "../_editor/editor";
+import { templateDocument, type Template } from "../templates";
 
-const sections = ["Ringkasan", "Proyek", "Pustaka aset", "Tim", "Pengaturan"] as const;
-type Section = typeof sections[number];
+const icons = { dashboard: LayoutDashboard, projects: Folder, production: Clapperboard, assets: Image, templates: Layers3, team: Users, settings: SettingsIcon };
+const mobileSections = ["dashboard", "projects", "production", "assets"] as const;
 
-export function Studio({ workspaces, profile, email, initialWorkspace }: {
-  workspaces: Workspace[]; profile: Profile; email: string; initialWorkspace?: string;
-}) {
-  const [selected, setSelected] = useState(initialWorkspace ?? workspaces[0]?.id ?? "");
-  const [section, setSection] = useState<Section>("Ringkasan");
+export function Studio({ workspaces, profile, email }: { workspaces: Workspace[]; profile: Profile; email: string }) {
+  const router = useRouter();
+  const params = useSearchParams();
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileMenu, setMobileMenu] = useState(false);
   const [message, setMessage] = useState("");
   const [dirty, setDirty] = useState(false);
-  const router = useRouter();
-  const workspace = workspaces.find((item) => item.id === selected) ?? workspaces[0];
+  const [creation, setCreation] = useState<{ format: Format; template?: Template }>();
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const shell = useRef<HTMLDivElement>(null);
+  const location = useRef(params.toString());
+  const lastLocation = useRef<string | null>(null);
+  const view = params.get("view");
+  const section = sections.find(item => item === view) ?? "dashboard";
+  const editor = params.get("editor");
+  const project = params.get("project");
+  const asset = params.get("asset");
+  const workspace = workspaces.find(item => item.id === params.get("workspace")) ?? workspaces[0];
+  const workspaceId = workspace?.id;
+
+  useEffect(() => {
+    const current = params.toString();
+    if (current === location.current) return;
+    lastLocation.current = location.current;
+    location.current = current;
+  }, [params]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -30,66 +56,138 @@ export function Studio({ workspaces, profile, email, initialWorkspace }: {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
+  useEffect(() => {
+    if (creation && dialog.current && !dialog.current.open) dialog.current.showModal();
+  }, [creation]);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const element = shell.current;
+    if (!viewport || !element) return;
+    const update = () => {
+      const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      element.style.setProperty("--studio-visual-height", `${viewport.height}px`);
+      element.style.setProperty("--studio-keyboard-inset", `${viewport.scale === 1 ? inset : 0}px`);
+      element.dataset.keyboard = String(viewport.scale === 1 && inset > 100);
+    };
+    update();
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+    };
+  }, []);
+
   async function logout() {
-    if (dirty) return;
     const { error } = await studioClient().auth.signOut({ scope: "local" });
     if (error) setMessage("Gagal keluar. Coba lagi.");
     else window.location.assign("/masuk");
   }
 
   function switchWorkspace(id: string) {
-    setSelected(id);
-    const url = new URL(window.location.href);
-    url.searchParams.set("workspace", id);
-    window.history.replaceState(null, "", url);
-    setSection("Ringkasan");
+    router.push(studioHref(id));
     router.refresh();
   }
 
-  return (
-    <div className="min-h-dvh bg-paper lg:grid lg:grid-cols-[250px_minmax(0,1fr)]">
-      <aside className="bg-plum px-5 py-5 text-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:px-5 lg:py-8">
-        <Link href="/" className="flex w-fit items-center gap-3">
-          <span aria-hidden="true" className="grid size-9 place-items-center rounded-lg bg-lavender font-display text-xl text-plum">P</span>
-          <span><strong className="block text-sm tracking-widest">PRASARA</strong><span className="block text-xs text-lavender">Creative Studio</span></span>
-        </Link>
-        <label className="mt-6 grid gap-2 text-xs font-semibold text-lavender">
-          Workspace
-          <select value={workspace?.id ?? ""} disabled={dirty || !workspaces.length} onChange={(event) => switchWorkspace(event.target.value)}
-            className="w-full min-w-0 truncate rounded-lg border border-lavender/40 bg-plum p-2.5 text-sm text-white">
-            {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.kind === "personal" ? "Personal" : "Tim"}</option>)}
-          </select>
-        </label>
-        <nav aria-label="Menu Studio" className="mt-4 flex flex-wrap gap-1 lg:mt-7 lg:flex-col">
-          {sections.map((item) => (
-            <button key={item} aria-current={section === item ? "page" : undefined} disabled={dirty && section !== item}
-              onClick={() => setSection(item)}
-              className={`rounded-lg px-3 py-2.5 text-left text-sm font-medium hover:bg-white/15 disabled:opacity-50 ${section === item ? "bg-white/20 text-white" : "text-lavender"}`}>
-              {item}
-            </button>
-          ))}
-        </nav>
-        <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/20 pt-4 lg:mt-auto">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold">{profile.display_name}</p>
-            <p className="truncate text-xs text-lavender">{email}</p>
-          </div>
-          <button type="button" disabled={dirty} onClick={logout} className="text-xs underline disabled:opacity-50">Keluar</button>
-        </div>
-      </aside>
+  function create(format: Format, template?: Template) {
+    if (!workspace || !canEdit(workspace.role)) return;
+    setCreateError("");
+    setCreation({ format, template });
+  }
 
-      <main className="mx-auto w-full max-w-6xl px-4 py-7 sm:px-8 lg:px-12 lg:py-11">
-        <header className="mb-7 border-b border-ink/10 pb-5">
-          {workspace && <p className="mb-2 text-sm text-muted">{workspace.name} · {roleLabel[workspace.role]}</p>}
-          <h1 className="font-display text-4xl tracking-tight sm:text-5xl">{section}</h1>
-        </header>
-        <p className="text-sm text-muted" role="status">{message}</p>
-        {section === "Pengaturan" && <Settings key={workspace?.id} workspace={workspace} profile={profile} selectWorkspace={switchWorkspace} />}
-        {section === "Tim" && <Team key={workspace?.id} workspace={workspace} selectWorkspace={switchWorkspace} />}
-        {workspace && section === "Ringkasan" && <Dashboard key={workspace.id} workspace={workspace} timeZone={profile.time_zone} navigate={setSection} />}
-        {workspace && section === "Proyek" && <Projects key={workspace.id} workspace={workspace} onDirty={setDirty} />}
-        {workspace && section === "Pustaka aset" && <Assets key={workspace.id} workspace={workspace} />}
-      </main>
+  async function createProject(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!workspace || !creation || creating) return;
+    const values = new FormData(event.currentTarget);
+    const name = String(values.get("name")).trim();
+    if (!name) { setCreateError("Nama proyek wajib diisi."); return; }
+    setCreating(true);
+    const { data, error } = await studioClient().from("projects").insert({
+      workspace_id: workspace.id, name,
+      editor_state: creation.template ? templateDocument(creation.template) : blank(creation.format, creation.format === "content" ? "9:16" : "16:9"),
+    }).select("id").single();
+    setCreating(false);
+    if (error || !data) setCreateError("Proyek gagal dibuat. Coba lagi.");
+    else {
+      dialog.current?.close();
+      router.push(studioHref(workspace.id, "projects", data.id));
+    }
+  }
+
+  function backToProjects() {
+    const previous = new URLSearchParams(lastLocation.current ?? "");
+    if (lastLocation.current !== null && !previous.has("editor") && !previous.has("project")) router.back();
+    else if (editor && previous.has("project")) router.back();
+    else router.replace(studioHref(workspaceId, "projects"));
+  }
+
+  function menuLink(item: Section, compact = false) {
+    const Icon = icons[item];
+    return <Link key={item} href={studioHref(workspaceId, item)} aria-current={item === section ? "page" : undefined}
+      title={compact ? sectionNames[item] : undefined} aria-label={sectionNames[item]} aria-disabled={dirty || undefined}
+      onClick={event => { if (dirty) event.preventDefault(); else setMobileMenu(false); }}>
+      <Icon size={18} strokeWidth={1.85} />{!compact && <span>{sectionNames[item]}</span>}
+    </Link>;
+  }
+
+  return <div ref={shell} className={`studio-shell ${collapsed ? "studio-collapsed" : ""} ${editor ? "studio-editor-shell" : ""}`}>
+    <aside className="studio-sidebar">
+      <Brand compact={collapsed} />
+      <nav aria-label="Navigasi utama Studio" className="studio-nav">{sections.map(item => menuLink(item, collapsed))}</nav>
+      <button className="sidebar-toggle" aria-label={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"} onClick={() => setCollapsed(!collapsed)}>
+        {collapsed ? <PanelLeftOpen size={18} /> : <><PanelLeftClose size={18} /><span>Ciutkan sidebar</span></>}
+      </button>
+    </aside>
+    <div className="studio-workarea">
+      <header className="studio-top">
+        <div className="studio-mobile-brand"><Brand compact /></div>
+        <label className="workspace-selector"><Building2 size={19} />
+          <div><span>Workspace</span><select aria-label="Workspace" value={workspaceId ?? ""} disabled={dirty || !workspaces.length} onChange={event => switchWorkspace(event.target.value)}>
+            {workspaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select></div><ChevronDown size={13} />
+        </label>
+        <nav aria-label="Navigasi header Studio" className="studio-top-nav">
+          {(["dashboard", "projects", "production", "assets", "templates"] as const).map(item => menuLink(item))}
+        </nav>
+        <GlobalSearch workspace={workspaceId} disabled={dirty} />
+        <details className="studio-account">
+          <summary aria-label="Menu akun"><span>{(profile.display_name.trim().charAt(0) || "P").toUpperCase()}</span><ChevronDown size={14} /></summary>
+          <div className="account-popover"><strong>{profile.display_name}</strong><small>{email}</small>
+            <Link href={studioHref(workspaceId, "settings")} onClick={event => { if (dirty) event.preventDefault(); }}>Pengaturan akun</Link>
+            <button disabled={dirty} onClick={logout}><LogOut size={15} /> Keluar</button>
+          </div>
+        </details>
+      </header>
+      {message && <p className="studio-alert" role="alert">{message}</p>}
+      {editor && workspace ? <Editor key={`${workspace.id}:${editor}`} id={editor} workspace={workspace} userId={profile.id} back={backToProjects} setDirty={setDirty} />
+        : <main className="studio-main">
+          {section !== "dashboard" && <header className="studio-page-heading">
+            <div>{workspace && <p>{workspace.name} · {roleLabel[workspace.role]}</p>}<h1>{sectionNames[section]}</h1></div>
+            {section === "projects" && !project && workspace && canEdit(workspace.role) && <button className="studio-button" onClick={() => create("custom")}><Plus size={17} /> Buat proyek</button>}
+          </header>}
+          {section === "settings" && <Settings key={workspaceId} workspace={workspace} profile={profile} selectWorkspace={switchWorkspace} />}
+          {section === "team" && <Team key={workspaceId} workspace={workspace} selectWorkspace={switchWorkspace} />}
+          {workspace && (section === "dashboard" || section === "production") && <Dashboard key={`${workspaceId}:${section}`} workspace={workspace} timeZone={profile.time_zone} create={create} production={section === "production"} />}
+          {workspace && section === "projects" && <Jobs key={`${workspaceId}:${project ?? ""}`} workspace={workspace} project={project} onDirty={setDirty} back={backToProjects} />}
+          {workspace && section === "assets" && <Assets key={`${workspaceId}:${asset ?? ""}`} workspace={workspace} focusAsset={asset} />}
+          {workspace && section === "templates" && <Templates workspace={workspace} create={create} />}
+        </main>}
     </div>
-  );
+    {!editor && <nav className="studio-mobile-nav" aria-label="Navigasi seluler">
+      {mobileSections.map(item => menuLink(item))}
+      <button aria-expanded={mobileMenu} onClick={() => setMobileMenu(!mobileMenu)}>{mobileMenu ? <X size={19} /> : <Menu size={19} />}<span>Lainnya</span></button>
+      {mobileMenu && <div className="mobile-more">{(["templates", "team", "settings"] as const).map(item => menuLink(item))}</div>}
+    </nav>}
+    <dialog ref={dialog} className="studio-dialog" onClose={() => setCreation(undefined)} onCancel={event => { if (creating) event.preventDefault(); }}>
+      {creation && <form className="studio-form" onSubmit={createProject}>
+        <div className="dash-heading"><h2><FormatIcon format={creation.format} size={20} /> Buat proyek</h2>
+          <button className="icon-button" type="button" aria-label="Tutup" disabled={creating} onClick={() => dialog.current?.close()}><X size={18} /></button></div>
+        <p className="text-sm text-muted">{creation.template?.name ?? formats[creation.format]}</p>
+        <label>Nama proyek<input autoFocus name="name" required maxLength={120} defaultValue={creation.template?.name ?? ""} /></label>
+        {createError && <p className="text-sm text-red-800" role="alert">{createError}</p>}
+        <button className="studio-button" disabled={creating}>{creating ? "Membuat…" : "Buat dan buka editor"}</button>
+      </form>}
+    </dialog>
+  </div>;
 }

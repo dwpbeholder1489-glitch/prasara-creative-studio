@@ -1,86 +1,75 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { canEdit, projectStatus, type Project, type Workspace } from "../model";
 import { studioClient } from "../supabase";
+import { studioHref } from "../navigation";
+import { readDocument, formats } from "../_editor/document";
+import { FormatIcon, projectFields } from "./dashboard";
 
-const fields = "id,name,description,status,updated_at";
+const fields = projectFields;
 const pageSize = 30;
 
-export function Projects({ workspace, onDirty }: { workspace: Workspace; onDirty: (value: boolean) => void }) {
-  const [projects, setProjects] = useState<Project[]>();
-  const [selected, setSelected] = useState<Project>();
+export function Jobs({ workspace, project, onDirty, back }: {
+  workspace: Workspace; project: string | null; onDirty: (value: boolean) => void; back: () => void;
+}) {
+  const [items, setItems] = useState<Project[]>();
   const [notice, setNotice] = useState("");
-  const [creating, setCreating] = useState(false);
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
-  const [revision, reload] = useState(0);
-  const writable = canEdit(workspace.role);
+  const router = useRouter();
 
   useEffect(() => {
     const controller = new AbortController();
-    studioClient().from("projects").select(fields, { count: "exact" }).eq("workspace_id", workspace.id)
-      .order("updated_at", { ascending: false }).order("id").range(page * pageSize, (page + 1) * pageSize - 1)
-      .abortSignal(controller.signal).returns<Project[]>().then(({ data, count, error }) => {
-        if (controller.signal.aborted) return;
-        setProjects(data ?? []);
-        setTotal(count ?? 0);
-        if (error) setNotice("Daftar proyek gagal dimuat.");
-      });
+    let query = studioClient().from("projects").select(fields, { count: "exact" }).eq("workspace_id", workspace.id);
+    query = project ? query.eq("id", project) : query.order("updated_at", { ascending: false }).order("id").range(page * pageSize, (page + 1) * pageSize - 1);
+    query.abortSignal(controller.signal).returns<Project[]>().then(({ data, count, error }) => {
+      if (controller.signal.aborted) return;
+      setItems(data ?? []);
+      setTotal(count ?? 0);
+      if (error) setNotice("Daftar proyek gagal dimuat.");
+      else if (project && !data?.length) setNotice("Proyek tidak ditemukan di workspace ini.");
+    });
     return () => controller.abort();
-  }, [workspace.id, page, revision]);
+  }, [workspace.id, page, project]);
 
-  async function create(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const name = String(new FormData(event.currentTarget).get("name")).trim();
-    if (!name) return;
-    setCreating(true);
-    setNotice("");
-    const { data, error } = await studioClient().from("projects").insert({ name, workspace_id: workspace.id })
-      .select(fields).single<Project>();
-    if (error) setNotice("Gagal membuat proyek.");
-    else { setSelected(data); setPage(0); reload((value) => value + 1); }
-    setCreating(false);
-  }
+  function close() { router.push(studioHref(workspace.id, "projects")); }
 
-  if (selected) return <ProjectEditor key={selected.id} project={selected} workspace={workspace} onDirty={onDirty}
-    onClose={() => { setSelected(undefined); reload((value) => value + 1); }} />;
+  if (project && items?.[0]) return <ProjectEditor project={items[0]} workspace={workspace} onDirty={onDirty} onClose={close} back={back} />;
 
-  return (
-    <div className="grid gap-5">
-      {writable && <form className="studio-card studio-form sm:grid-cols-[1fr_auto] sm:items-end" onSubmit={create}>
-        <label>Nama proyek baru<input name="name" required maxLength={120} placeholder="Contoh: Kampanye peluncuran" /></label>
-        <button disabled={creating} className="studio-button">{creating ? "Membuat…" : "Buat proyek"}</button>
-      </form>}
-      <p role="status" className="text-sm text-muted">{notice}</p>
-      <section className="studio-card">
-        <h2 className="text-lg font-semibold">Daftar proyek</h2>
-        <ul className="mt-2 divide-y divide-ink/10">
-          {projects?.map((project) => (
-            <li key={project.id}>
-              <button type="button" onClick={() => setSelected(project)} className="flex w-full flex-wrap justify-between gap-2 px-1 py-4 text-left text-sm hover:text-[#63488a]">
-                <strong className="break-all">{project.name}</strong><span>{projectStatus[project.status]}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        {!projects && <p className="mt-3 text-sm text-muted">Memuat proyek…</p>}
-        {projects?.length === 0 && !notice && <p className="mt-3 text-sm text-muted">Belum ada proyek.</p>}
-        {total > pageSize && <div className="mt-5 flex gap-2">
-          <button className="studio-secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</button>
-          <button className="studio-secondary" disabled={(page + 1) * pageSize >= total} onClick={() => setPage(page + 1)}>Berikutnya</button>
-        </div>}
-      </section>
-    </div>
-  );
+  return <section className="studio-card">
+    <div className="dash-heading"><h2>Daftar proyek</h2><span className="text-sm text-muted">{total} proyek</span></div>
+    {notice && <p className="muted-empty" role="alert">{notice}</p>}
+    {!items && <p className="muted-empty">Memuat proyek…</p>}
+    {!items?.length && !notice && items && <p className="muted-empty">Belum ada proyek.</p>}
+    {!!items?.length && <table className="project-table">
+      <thead><tr><th>Proyek</th><th>Tipe</th><th>Status produksi</th><th>Diperbarui</th><th><span className="sr-only">Editor</span></th></tr></thead>
+      <tbody>{items.map(item => {
+        const format = readDocument(item.editor_state).format;
+        return <tr key={item.id}>
+          <td><Link className="table-project" href={studioHref(workspace.id, "projects", item.id, true)}><span className={`project-tile project-tile-${format}`}><FormatIcon format={format} size={20} /></span><strong>{item.name}</strong></Link></td>
+          <td>{formats[format]}</td><td><span className={`status-pill ${item.status}`}>{projectStatus[item.status]}</span></td>
+          <td>{new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" }).format(new Date(item.updated_at))}</td>
+          <td><Link className="icon-button" title="Buka editor" aria-label={`Buka editor ${item.name}`} href={studioHref(workspace.id, "projects", item.id)}><ArrowRight size={16} /></Link></td>
+        </tr>;
+      })}</tbody>
+    </table>}
+    {total > pageSize && <div className="mt-5 flex flex-wrap gap-2">
+      <button className="studio-secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>Sebelumnya</button>
+      <button className="studio-secondary" disabled={(page + 1) * pageSize >= total} onClick={() => setPage(page + 1)}>Berikutnya</button>
+    </div>}
+  </section>;
 }
 
 function sameDraft(a: Project, b: Project) {
   return a.name === b.name && a.description === b.description && a.status === b.status;
 }
 
-function ProjectEditor({ project, workspace, onClose, onDirty }: {
-  project: Project; workspace: Workspace; onClose: () => void; onDirty: (value: boolean) => void;
+function ProjectEditor({ project, workspace, onClose, onDirty, back }: {
+  project: Project; workspace: Workspace; onClose: () => void; onDirty: (value: boolean) => void; back: () => void;
 }) {
   const [draft, setDraft] = useState(project);
   const [stored, setStored] = useState(project);
@@ -131,9 +120,11 @@ function ProjectEditor({ project, workspace, onClose, onDirty }: {
   return (
     <section className="studio-card grid gap-5">
       <div className="flex flex-wrap justify-between gap-2">
-        <button type="button" className="studio-secondary" disabled={dirty || saving || busy} onClick={onClose}>← Daftar proyek</button>
+        <button type="button" className="studio-secondary" disabled={dirty || saving || busy} onClick={back}>← Kembali</button>
         {writable && <button type="button" className="text-sm font-semibold text-red-800 disabled:opacity-50" disabled={dirty || saving || busy} onClick={remove}>Hapus proyek</button>}
       </div>
+      <Link className="studio-button" href={studioHref(workspace.id, "projects", project.id)}
+        aria-disabled={dirty || saving || busy} onClick={event => { if (dirty || saving || busy) event.preventDefault(); }}>Buka Creative Editor <ArrowRight size={15} /></Link>
       <div className="studio-form">
         <label>Nama proyek<input value={draft.name} maxLength={120} readOnly={!writable}
           onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>

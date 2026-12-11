@@ -7,6 +7,8 @@ export type Project = {
   description: string;
   status: keyof typeof projectStatus;
   updated_at: string;
+  created_at?: string;
+  editor_state?: unknown;
 };
 export type Asset = {
   id: string;

@@ -1,51 +1,59 @@
 @import "tailwindcss" source(none);
+@import "./studio/_editor/editor.css";
+@import "./studio/studio.css";
+@import "./marketing.css";
 @source "./";
 
 @theme {
-  --color-ink: #221d2e;
-  --color-paper: #f8f6f2;
-  --color-plum: #34234b;
-  --color-lavender: #d8c8fa;
-  --color-muted: #635b6c;
-  --font-display: Georgia, "Times New Roman", serif;
+  --color-ink: #171e20;
+  --color-paper: #f5f7f7;
+  --color-plum: #075b43;
+  --color-lavender: #d9f0e4;
+  --color-muted: #556261;
+  --font-display: "Inter Variable", Arial, sans-serif;
 }
 
-html {
-  scroll-padding-top: 1rem;
+:root {
+  --emerald: #086249;
+  --emerald-hover: #064b38;
+  --emerald-soft: #e4f3ec;
+  --charcoal: #171e21;
+  --border: #e1e7e5;
+  --surface: #fff;
 }
 
-body {
-  background: var(--color-paper);
-  color: var(--color-ink);
+html { scroll-padding-top: 4.5rem; }
+body { margin: 0; background: var(--color-paper); color: var(--color-ink); font-family: var(--font-display); }
+button:not(:disabled), summary { cursor: pointer; }
+button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
+button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid #248764; outline-offset: 3px;
 }
-
-a:focus-visible {
-  outline: 2px solid #7b53b0;
-  outline-offset: 5px;
+.brand { display: inline-flex; align-items: center; gap: 9px; color: inherit; min-width: 0; }
+.brand strong { display: block; font-size: 16px; font-weight: 820; line-height: 1.12; letter-spacing: -.035em; }
+.brand small { display: block; font-size: 10px; font-weight: 560; line-height: 1.25; }
+.brand-mark {
+  position: relative; display: block; flex: 0 0 auto; width: 27px; height: 33px;
+  background: conic-gradient(from 38deg at 51% 31%, #54dca3, #118f65 29%, #07815a 54%, #2ab581 72%, #07825a 90%, #54dca3);
+  clip-path: polygon(52% 3%, 95% 21%, 95% 59%, 54% 78%, 54% 54%, 74% 44%, 74% 33%, 52% 26%, 28% 37%, 28% 82%, 4% 96%, 4% 28%);
 }
-
-.studio-preview {
-  background:
-    radial-gradient(ellipse at 88% 5%, #694d89, transparent 55%),
-    #34234b;
-}
-
-.cover {
-  background:
-    radial-gradient(ellipse at 78% 105%, #d5b8f2 0 34%, transparent 35%),
-    radial-gradient(ellipse at 76% 110%, #7654a0 0 55%, transparent 56%),
-    #442e5e;
-}
+.studio-preview { background: radial-gradient(ellipse at 88% 5%, #1a805d, transparent 55%), #112b23; }
+.cover { background: radial-gradient(ellipse at 78% 105%, #90d7ae 0 34%, transparent 35%), radial-gradient(ellipse at 76% 110%, #277b5e 0 55%, transparent 56%), #124735; }
 
 @layer components {
   .studio-form { @apply grid gap-4; }
   .studio-form label, .studio-field { @apply grid gap-1.5 text-sm font-semibold; }
   .studio-form input, .studio-form select, .studio-form textarea,
   .studio-field input, .studio-field select {
-    @apply min-w-0 rounded-lg border border-ink/20 bg-white px-3 py-2.5 text-base font-normal text-ink focus:outline-2 focus:outline-plum;
+    @apply min-w-0 rounded-lg border border-ink/20 bg-white px-3 py-2.5 text-base font-normal text-ink;
   }
-  .studio-button { @apply inline-flex w-fit items-center justify-center rounded-lg bg-plum px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#513866] disabled:opacity-50; }
-  .studio-secondary { @apply inline-flex w-fit items-center rounded-lg border border-ink/15 px-3 py-2 text-sm font-semibold text-plum hover:bg-lavender/30 disabled:opacity-50; }
-  .studio-card { @apply rounded-2xl border border-ink/10 bg-white p-5 sm:p-6; }
+  .studio-button { @apply inline-flex w-fit items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-semibold text-white disabled:opacity-50; background: var(--emerald); }
+  .studio-button:hover:not(:disabled) { background: var(--emerald-hover); }
+  .studio-secondary { @apply inline-flex w-fit items-center justify-center gap-1.5 rounded-md border bg-white px-3 py-2 text-sm font-semibold disabled:opacity-45; color:#24483c; border-color: var(--border); }
+  .studio-secondary:hover:not(:disabled) { background: var(--emerald-soft); }
+  .studio-card { @apply min-w-0 rounded-xl border bg-white p-4; border-color: var(--border); }
 }
-button:focus-visible { outline: 2px solid #7b53b0; outline-offset: 3px; }
+
+.icon-button { display:inline-grid; place-items:center; flex:0 0 auto; width:32px; height:32px; border-radius:7px; color:inherit; }
+.icon-button:hover:not(:disabled) { background: #edf3ef; }
+.icon-button:disabled { opacity:.38; }
