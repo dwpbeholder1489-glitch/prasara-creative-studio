@@ -29,6 +29,7 @@ export default function Home() {
         <nav aria-label="Navigasi utama" className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium sm:gap-x-8">
           <a className="hover:underline" href="#alur">Alur kerja</a>
           <a className="hover:underline" href="#pratinjau">Pratinjau</a>
+          <a className="font-bold hover:underline" href="/dashboard">Masuk ke Studio</a>
         </nav>
       </header>
 
