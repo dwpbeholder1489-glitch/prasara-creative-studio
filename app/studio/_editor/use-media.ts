@@ -21,7 +21,7 @@ function createElement(kind: Layer["kind"], url: string): MediaElement {
 
 type Source = { controller: AbortController; url?: string; failed: boolean; preview?: MediaPreview };
 
-export function useMedia(layers: Layer[], assets: Asset[]) {
+export function useMedia(layers: Layer[], assets: readonly Pick<Asset, "id">[]) {
   const bank = useRef<MediaBank>(new Map());
   const sources = useRef(new Map<string, Source>());
   const [version, setVersion] = useState(0);

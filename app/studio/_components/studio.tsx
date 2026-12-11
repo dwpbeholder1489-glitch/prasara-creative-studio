@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Building2, ChevronDown, Clapperboard, Folder, Image, Layers3, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Settings as SettingsIcon, Users, X } from "lucide-react";
+import { BookOpenText, Building2, ChevronDown, Clapperboard, Folder, Image, Layers3, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Settings as SettingsIcon, Users, X } from "lucide-react";
 import { Brand } from "../../_components/brand";
 import { studioClient } from "../supabase";
 import { canEdit, roleLabel, type Profile, type Workspace } from "../model";
@@ -12,12 +12,14 @@ import { Assets } from "./assets";
 import { Settings, Team } from "./settings";
 import { Dashboard, FormatIcon, Templates } from "./dashboard";
 import { GlobalSearch } from "./global-search";
-import { sectionNames, sections, studioHref, type Section } from "../navigation";
+import { sectionNames, sections, studioHref, preproductionHref, type Section } from "../navigation";
 import { blank, formats, type Format } from "../_editor/document";
 import { Editor } from "../_editor/editor";
+import { Phase04 } from "../_preproduction/controller";
+import { blankBlueprint, type ProductionMode } from "../_preproduction/model";
 import { templateDocument, type Template } from "../templates";
 
-const icons = { dashboard: LayoutDashboard, projects: Folder, production: Clapperboard, assets: Image, templates: Layers3, team: Users, settings: SettingsIcon };
+const icons = { dashboard: LayoutDashboard, projects: Folder, production: Clapperboard, assets: Image, templates: Layers3, preproduction: BookOpenText, team: Users, settings: SettingsIcon };
 const mobileSections = ["dashboard", "projects", "production", "assets"] as const;
 
 export function Studio({ workspaces, profile, email }: { workspaces: Workspace[]; profile: Profile; email: string }) {
@@ -27,7 +29,7 @@ export function Studio({ workspaces, profile, email }: { workspaces: Workspace[]
   const [mobileMenu, setMobileMenu] = useState(false);
   const [message, setMessage] = useState("");
   const [dirty, setDirty] = useState(false);
-  const [creation, setCreation] = useState<{ format: Format; template?: Template }>();
+  const [creation, setCreation] = useState<{ format: Format; template?: Template; phaseMode?: ProductionMode }>();
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -37,6 +39,7 @@ export function Studio({ workspaces, profile, email }: { workspaces: Workspace[]
   const view = params.get("view");
   const section = sections.find(item => item === view) ?? "dashboard";
   const editor = params.get("editor");
+  const phaseProject = section === "preproduction" ? params.get("preproduction") : null;
   const project = params.get("project");
   const asset = params.get("asset");
   const workspace = workspaces.find(item => item.id === params.get("workspace")) ?? workspaces[0];
@@ -103,6 +106,16 @@ export function Studio({ workspaces, profile, email }: { workspaces: Workspace[]
     const name = String(values.get("name")).trim();
     if (!name) { setCreateError("Nama proyek wajib diisi."); return; }
     setCreating(true);
+    if (creation.phaseMode) {
+      const { data, error } = await studioClient().rpc("studio_preproduction_create", {
+        p_workspace: workspace.id, p_name: name, p_composition: blank("custom"),
+        p_blueprint: { ...blankBlueprint(), mode: creation.phaseMode, brief: { ...blankBlueprint().brief, title: name } },
+      });
+      setCreating(false);
+      if (error || typeof data !== "string") setCreateError("Proyek pra-produksi gagal dibuat. Coba lagi.");
+      else { dialog.current?.close(); router.push(preproductionHref(workspace.id, data)); }
+      return;
+    }
     const { data, error } = await studioClient().from("projects").insert({
       workspace_id: workspace.id, name,
       editor_state: creation.template ? templateDocument(creation.template) : blank(creation.format, creation.format === "content" ? "9:16" : "16:9"),
@@ -117,6 +130,7 @@ export function Studio({ workspaces, profile, email }: { workspaces: Workspace[]
 
   function backToProjects() {
     const previous = new URLSearchParams(lastLocation.current ?? "");
+    if (editor && previous.has("preproduction")) { router.back(); return; }
     if (lastLocation.current !== null && !previous.has("editor") && !previous.has("project")) router.back();
     else if (editor && previous.has("project")) router.back();
     else router.replace(studioHref(workspaceId, "projects"));
@@ -131,7 +145,7 @@ export function Studio({ workspaces, profile, email }: { workspaces: Workspace[]
     </Link>;
   }
 
-  return <div ref={shell} className={`studio-shell ${collapsed ? "studio-collapsed" : ""} ${editor ? "studio-editor-shell" : ""}`}>
+  return <div ref={shell} className={`studio-shell ${collapsed ? "studio-collapsed" : ""} ${editor ? "studio-editor-shell" : ""} ${phaseProject ? "studio-phase04-editing" : ""}`}>
     <aside className="studio-sidebar">
       <Brand compact={collapsed} />
       <nav aria-label="Navigasi utama Studio" className="studio-nav">{sections.map(item => menuLink(item, collapsed))}</nav>
@@ -162,7 +176,7 @@ export function Studio({ workspaces, profile, email }: { workspaces: Workspace[]
       {message && <p className="studio-alert" role="alert">{message}</p>}
       {editor && workspace ? <Editor key={`${workspace.id}:${editor}`} id={editor} workspace={workspace} userId={profile.id} back={backToProjects} setDirty={setDirty} />
         : <main className="studio-main">
-          {section !== "dashboard" && <header className="studio-page-heading">
+          {section !== "dashboard" && section !== "preproduction" && <header className="studio-page-heading">
             <div>{workspace && <p>{workspace.name} · {roleLabel[workspace.role]}</p>}<h1>{sectionNames[section]}</h1></div>
             {section === "projects" && !project && workspace && canEdit(workspace.role) && <button className="studio-button" onClick={() => create("custom")}><Plus size={17} /> Buat proyek</button>}
           </header>}
@@ -171,22 +185,26 @@ export function Studio({ workspaces, profile, email }: { workspaces: Workspace[]
           {workspace && (section === "dashboard" || section === "production") && <Dashboard key={`${workspaceId}:${section}`} workspace={workspace} timeZone={profile.time_zone} create={create} production={section === "production"} />}
           {workspace && section === "projects" && <Jobs key={`${workspaceId}:${project ?? ""}`} workspace={workspace} project={project} onDirty={setDirty} back={backToProjects} />}
           {workspace && section === "assets" && <Assets key={`${workspaceId}:${asset ?? ""}`} workspace={workspace} focusAsset={asset} />}
+          {workspace && section === "preproduction" && <Phase04 workspace={workspace} id={phaseProject}
+            dirtyChange={setDirty} newProject={phaseMode => {
+              if (canEdit(workspace.role)) { setCreateError(""); setCreation({ format: "custom", phaseMode }); }
+            }} />}
           {workspace && section === "templates" && <Templates workspace={workspace} create={create} />}
         </main>}
     </div>
     {!editor && <nav className="studio-mobile-nav" aria-label="Navigasi seluler">
       {mobileSections.map(item => menuLink(item))}
       <button aria-expanded={mobileMenu} onClick={() => setMobileMenu(!mobileMenu)}>{mobileMenu ? <X size={19} /> : <Menu size={19} />}<span>Lainnya</span></button>
-      {mobileMenu && <div className="mobile-more">{(["templates", "team", "settings"] as const).map(item => menuLink(item))}</div>}
+      {mobileMenu && <div className="mobile-more">{(["templates", "preproduction", "team", "settings"] as const).map(item => menuLink(item))}</div>}
     </nav>}
     <dialog ref={dialog} className="studio-dialog" onClose={() => setCreation(undefined)} onCancel={event => { if (creating) event.preventDefault(); }}>
       {creation && <form className="studio-form" onSubmit={createProject}>
-        <div className="dash-heading"><h2><FormatIcon format={creation.format} size={20} /> Buat proyek</h2>
+        <div className="dash-heading"><h2><FormatIcon format={creation.format} size={20} /> {creation.phaseMode ? "Buat pra-produksi" : "Buat proyek"}</h2>
           <button className="icon-button" type="button" aria-label="Tutup" disabled={creating} onClick={() => dialog.current?.close()}><X size={18} /></button></div>
-        <p className="text-sm text-muted">{creation.template?.name ?? formats[creation.format]}</p>
+        <p className="text-sm text-muted">{creation.phaseMode ? "Script & Storyboard Studio" : creation.template?.name ?? formats[creation.format]}</p>
         <label>Nama proyek<input autoFocus name="name" required maxLength={120} defaultValue={creation.template?.name ?? ""} /></label>
         {createError && <p className="text-sm text-red-800" role="alert">{createError}</p>}
-        <button className="studio-button" disabled={creating}>{creating ? "Membuat…" : "Buat dan buka editor"}</button>
+        <button className="studio-button" disabled={creating}>{creating ? "Membuat…" : creation.phaseMode ? "Buat dan buka pra-produksi" : "Buat dan buka editor"}</button>
       </form>}
     </dialog>
   </div>;
