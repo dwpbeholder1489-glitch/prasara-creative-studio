@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 const workflow = [
   {
     title: "Rancang kampanye",
@@ -29,6 +31,7 @@ export default function Home() {
         <nav aria-label="Navigasi utama" className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium sm:gap-x-8">
           <a className="hover:underline" href="#alur">Alur kerja</a>
           <a className="hover:underline" href="#pratinjau">Pratinjau</a>
+          <Link className="font-semibold text-plum hover:underline" href="/studio">Buka Studio</Link>
         </nav>
       </header>
 
