@@ -101,3 +101,27 @@ arsitektur pada halaman utama dan dashboard berasal dari Unsplash
   tingkat bitrate. WebM dan MP4 ditawarkan sesuai kemampuan enkoder browser.
   Render berlangsung secara real time. Resolusi PNG mengikuti pengaturan
   resolusi yang dipilih. Tautan aset privat tetap memerlukan autentikasi.
+
+## Phase 04: Script & Storyboard Studio
+
+Open **Script & Storyboard** in the existing Studio sidebar (on phones, **Lainnya**), or open it from an existing project's details. This view reuses the current project, workspace permissions and Asset Library. The desktop panels and phone layout share the existing Studio shell; horizontal scrolling is limited to scene and asset controls where needed.
+
+- **Brief → Script → Adegan → Storyboard → Produksi:** edit creative direction, narration, shots, camera, character/environment references, audio and motion notes, timings, and media. Assign existing assets or upload workspace media directly to a scene.
+- **Manual / Semi-Automatic / Automatic:** explicit instructions only, preset-assisted output, or preset-assisted output plus deterministic assignment from uniquely matching workspace assets. No AI, paid API, generated media, or fabricated matches.
+- **Animatic vs Production Preview:** the animatic plays storyboard frames with scene timing. Production Preview draws the planned composition with the native Creative Editor renderer. It does not save or export the final project.
+- **Build / Rebuild:** writes real native composition layers, timelines, transitions, and keyframes supported by the current engine. A build only replaces its own previously generated layers that are still unchanged. Manual modifications, deletions, locked layers, and scenes with Manual Override are kept. After changing scene order or duration, use **Build All Scenes** to align generated clips; manually adjusted clips are not repositioned.
+- **Autosave / history:** edits persist in dedicated Postgres tables. Undo/redo operate within the editing session. Named versions save blueprint snapshots; restoring a version does not silently revert the Universal Creative Editor. Rebuild explicitly after reviewing a restored blueprint.
+- **Not yet available:** rendering arbitrary character animations/expressions or 3D lighting, environment and camera simulation, unsupported effects, and automatic generation of voice, sound or media. Those directions can be saved as planning notes for production. Playback depends on the browser's media support.
+
+### Phase 04 rollout checks
+
+Only deploy migration `20261211113000_studio_preproduction.sql` on the **dedicated Creative Studio** Supabase project (never PRASARA OS). Build and test before applying to production; deploy app code only after the migration is confirmed. The migration is additive and preserves existing project and media records. It can safely remain if the frontend is rolled back.
+
+```sh
+npm ci
+npm run build
+npm test
+npm run typecheck
+```
+
+The local database test exercises the actual baseline + Phase 04 PostgreSQL migrations in isolated PGlite: creation and rollback, tenant and role access, versions, and conflict-safe atomic composition writes. Engine tests cover deterministic asset selection, native round-trip, layer preservation and mode/limit handling. After deploying, verify a project in the dedicated Studio workspace: create a brief, add a scene, upload a supported asset, build, open the editable composition, reload, and repeat on phone; no data should appear in another workspace.

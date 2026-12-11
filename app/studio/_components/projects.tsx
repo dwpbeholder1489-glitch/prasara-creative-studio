@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { canEdit, projectStatus, type Project, type Workspace } from "../model";
 import { studioClient } from "../supabase";
-import { studioHref } from "../navigation";
+import { studioHref, preproductionHref } from "../navigation";
 import { readDocument, formats } from "../_editor/document";
 import { FormatIcon, projectFields } from "./dashboard";
 
@@ -123,8 +123,10 @@ function ProjectEditor({ project, workspace, onClose, onDirty, back }: {
         <button type="button" className="studio-secondary" disabled={dirty || saving || busy} onClick={back}>← Kembali</button>
         {writable && <button type="button" className="text-sm font-semibold text-red-800 disabled:opacity-50" disabled={dirty || saving || busy} onClick={remove}>Hapus proyek</button>}
       </div>
-      <Link className="studio-button" href={studioHref(workspace.id, "projects", project.id)}
+      <div className="flex flex-wrap gap-2"><Link className="studio-button" href={studioHref(workspace.id, "projects", project.id)}
         aria-disabled={dirty || saving || busy} onClick={event => { if (dirty || saving || busy) event.preventDefault(); }}>Buka Creative Editor <ArrowRight size={15} /></Link>
+      <Link className="studio-secondary" href={preproductionHref(workspace.id, project.id)} aria-disabled={dirty || saving || busy}
+        onClick={event => { if (dirty || saving || busy) event.preventDefault(); }}>Script &amp; Storyboard</Link></div>
       <div className="studio-form">
         <label>Nama proyek<input value={draft.name} maxLength={120} readOnly={!writable}
           onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></label>
